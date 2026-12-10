@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Lecteur Sports Multiviewer</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,sans-serif}#p{width:100%;height:100%}
+#snd{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);display:none;align-items:center;gap:.6em;padding:.7em 1.4em;border:0;border-radius:2em;
+background:rgba(0,0,0,.78);color:#fff;font-size:clamp(16px,2.4vw,30px);font-weight:700;cursor:pointer;box-shadow:0 0 0 2px #fff6,0 6px 30px #000a;z-index:5}
+#snd.on{display:flex}
+#cv{position:fixed;inset:0;background:#000;z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .25s}#cv.off{opacity:0}
+#cv i{width:64px;height:64px;border-radius:50%;border:6px solid #ffffff33;border-top-color:#fff;animation:rt 0.9s linear infinite}@keyframes rt{to{transform:rotate(360deg)}}#snd svg{width:1.3em;height:1.3em}</style></head>
+<body><div id="p"></div><div id="cv"><i></i></div>
+<button id="snd" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>Activer le son</button>
+<script>
+/* Page relais du lecteur vidéo de Sports Multiviewer (version 3).
+   Usage : index.html?v=IDENTIFIANT_VIDEO
+   - lecture automatique (si le navigateur refuse le son, lecture sans son + bouton « Activer le son ») ;
+   - sous-titres toujours désactivés ;
+   - piste audio : celle que YouTube choisit (piste originale). Le lecteur intégré de YouTube
+     ne permet pas de choisir une autre piste audio. */
+var id=(new URLSearchParams(location.search).get("v")||"").replace(/[^\w-]/g,"").slice(0,11);
+var P=null,snd=document.getElementById("snd"),tries=0,selfMuted=0;
+function say(o){try{parent.postMessage(Object.assign({src:"mv-relais"},o),"*")}catch(e){}}
+function noCC(){if(!P)return;try{P.setOption("captions","track",{})}catch(e){}try{P.unloadModule("captions")}catch(e){}try{P.unloadModule("cc")}catch(e){}}
+function st(){try{return P.getPlayerState()}catch(e){return -9}}
+function cover(on){document.getElementById("cv").classList.toggle("off",!on)}
+function blocked(){/* Chrome refuse le son : on relance tout de suite sans son */if(selfMuted)return;selfMuted=1;try{P.mute()}catch(e){}setTimeout(function(){try{P.playVideo()}catch(e){}},60);showSnd(1)}
+function showSnd(on){snd.classList.toggle("on",!!on);say({muted:on?1:0})}
+function unmute(){if(!P)return;try{P.unMute();P.setVolume(100);P.playVideo()}catch(e){}
+  setTimeout(function(){if(st()!==1&&st()!==3){try{P.mute();P.playVideo()}catch(e){}showSnd(1)}else showSnd(P.isMuted())},700)}
+snd.onclick=function(){unmute()};
+/* un clic n'importe où dans la page (hors lecteur) active aussi le son */
+addEventListener("pointerdown",function(){if(snd.classList.contains("on"))unmute()},true);
+/* l'application peut envoyer des ordres : {src:"mv-app",cmd:"unmute"|"play"|"pause"} */
+addEventListener("message",function(e){var d=e.data;if(!d||d.src!=="mv-app"||!P)return;
+  if(d.cmd==="unmute")unmute();else if(d.cmd==="play")P.playVideo();else if(d.cmd==="pause")P.pauseVideo()});
+function kick(){/* lance la lecture ; si rien ne démarre, relance sans son */
+  tries++;var s=st();
+  if(s===1||s===3){if(selfMuted){showSnd(P.isMuted());return}if(P.isMuted()){/* YouTube a démarré sans son : on tente de le remettre */
+      try{P.unMute();P.setVolume(100)}catch(e){}
+      setTimeout(function(){if(st()!==1&&st()!==3){try{P.mute();P.playVideo()}catch(e){}showSnd(1)}else showSnd(P.isMuted())},800)}
+    return}
+  if(tries===1){try{P.playVideo()}catch(e){}setTimeout(kick,700)}
+  else if(tries===2){blocked();setTimeout(kick,1200)}
+  else if(tries<6){try{P.playVideo()}catch(e){}setTimeout(kick,1500)}}
+window.onYouTubeIframeAPIReady=function(){if(!id){say({err:"id"});return}
+  P=new YT.Player("p",{videoId:id,playerVars:{autoplay:1,rel:0,playsinline:1,cc_load_policy:0,iv_load_policy:3,origin:location.origin},
+    events:{onReady:function(){noCC();try{P.setVolume(100);P.playVideo()}catch(x){}say({ok:1});setTimeout(kick,600);setTimeout(function(){cover(0)},8000)},
+      onError:function(e){cover(0);say({err:e.data})},
+      onAutoplayBlocked:blocked,
+      onApiChange:noCC,
+      onStateChange:function(e){if(e.data===1){cover(0);noCC();setTimeout(noCC,800);setTimeout(noCC,3000)}if(e.data===0)say({end:1})}}})};
+var s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s);
+</script></body></html>
