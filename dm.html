@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Lecteur Dailymotion Sports Multiviewer</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,#p>div,#p iframe{position:absolute;inset:0;width:100%!important;height:100%!important;border:0}</style></head>
+<body><div id="p"></div>
+<script>
+/* Page relais Dailymotion de Sports Multiviewer.
+   Usage : dm.html?v=IDENTIFIANT_VIDEO
+   Dailymotion refuse de lire une vidéo dans une page ouverte depuis un fichier (erreur PLAYER_ERR_EMPTY_EMBEDDER) :
+   cette page, hébergée sur un vrai site, sert d'intermédiaire, comme la page relais YouTube.
+   Messages envoyés à l'application : {src:"mv-relais-dm", id, ok|err|end} */
+var q=new URLSearchParams(location.search),id=(q.get("v")||"").replace(/[^\w]/g,"").slice(0,12),pl=(q.get("pl")||"xtv3w").replace(/[^\w]/g,"").slice(0,12);
+function say(o){try{parent.postMessage(Object.assign({src:"mv-relais-dm",id:id},o),"*")}catch(e){}}
+if(!id)say({err:"id"});else{var s=document.createElement("script");s.src="https://geo.dailymotion.com/libs/player/"+pl+".js";s.onerror=function(){say({err:"lib"})};
+s.onload=function(){dailymotion.createPlayer("p",{video:id}).then(function(P){var E=dailymotion.events;
+  P.on(E.PLAYER_ERROR,function(st){var e=(st&&st.playerError)||{};say({err:e.code||"error",msg:e.message||""})});
+  P.on(E.VIDEO_START,function(){say({ok:1})});P.on(E.AD_START,function(){say({ok:1,ad:1})});P.on(E.VIDEO_END,function(){say({end:1})});
+  addEventListener("message",function(e){var d=e.data;if(!d||d.src!=="mv-app")return;try{if(d.cmd==="play")P.play();else if(d.cmd==="pause")P.pause();else if(d.cmd==="unmute")P.setMute(false)}catch(x){}});
+}).catch(function(e){say({err:"create",msg:String(e&&e.message||e)})})};document.head.append(s)}
+</script></body></html>
